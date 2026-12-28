@@ -1,0 +1,10 @@
+{
+  "slots": {
+    "agent": "claude",
+    "tasks": "",
+    "codeHost": "",
+    "workspace": "",
+    "terminal": "",
+    "editor": ""
+  }
+}
