@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, ExternalPaths, IntoElement, KeyBinding,
@@ -81,6 +84,9 @@ impl Aria {
                 .line_number(true)
                 .searchable(true)
                 .soft_wrap(false)
+                // A pause in typing starts a new undo step. Without this, one
+                // undo removes everything typed in a row.
+                .undo_group_interval(Duration::from_millis(500))
         });
         editor.update(cx, |editor, cx| editor.focus(window, cx));
 
@@ -119,9 +125,7 @@ impl Aria {
         });
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(2))
-                    .await;
+                cx.background_executor().timer(Duration::from_secs(2)).await;
                 let memory = perf::memory_mb();
                 let alive = this.update(cx, |this, cx| {
                     if this.memory_mb != memory {

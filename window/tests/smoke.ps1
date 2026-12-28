@@ -22,6 +22,11 @@ function Shot($name) {
   $image = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
   [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
   $image.Save((Join-Path $Out "$name.png"))
+  # A small copy in the log shows the result without downloading anything.
+  $small = [System.Drawing.Bitmap]::new($image, [int]($b.Width * 0.8), [int]($b.Height * 0.8))
+  $bytes = [IO.MemoryStream]::new()
+  $small.Save($bytes, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "SHOT $name $([Convert]::ToBase64String($bytes.ToArray()))"
 }
 function Start-Aria($file) {
   $p = Start-Process $Exe -ArgumentList "`"$file`"" -PassThru
@@ -71,6 +76,7 @@ Keys "^z"
 Keys "^s"
 Keys "%{F4}"
 Check "a saved window closes" ($p.WaitForExit(5000))
+Write-Host "text now: $([IO.File]::ReadAllText($file))"
 Check "undo restored the text" ([IO.File]::ReadAllText($file) -eq "hello first line`r`nsecond line`r`n")
 
 # A large file: 50,000 lines.
