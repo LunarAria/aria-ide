@@ -33,6 +33,21 @@ Then open `Workbench.exe` in that Windows folder and click **Test Claude**.
 
 `workbench.json` picks the plugin for each slot.
 
+## The native window (in progress)
+
+`window/` is the Rust and GPUI window that will replace the Edge one. For now it opens, edits and saves one file, and doesn't talk to the core yet.
+
+| Do this | How |
+| --- | --- |
+| Open | Ctrl+O, drop a file on the window, or `aria.exe path\to\file` |
+| Save, Save as | Ctrl+S, Ctrl+Shift+S |
+| New file | Ctrl+N |
+| Find, replace | Ctrl+F, Ctrl+H |
+
+GitHub builds and tries out `aria.exe` on Windows for each change to `window/`. To build it yourself you need Rust, Microsoft's C++ build tools and the Windows SDK, then run `cargo build --release --locked` in `window` from Windows.
+
+Package versions are fixed in `window/Cargo.lock` and were checked against the package safety rules. Don't run `cargo update` or add a package without repeating those checks.
+
 ## How it's protected
 
 - The core listens on `127.0.0.1` only. The window opens it with a link that works once and expires in a minute.
