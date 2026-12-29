@@ -1,10 +1,11 @@
 use std::{
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, ExternalPaths, IntoElement, KeyBinding,
+    App, AppContext as _, Bounds, ClipboardItem, Context, Entity, ExternalPaths, IntoElement, KeyBinding,
     PathPromptOptions, PromptLevel, Render, Subscription, Window, WindowBounds, WindowOptions,
     actions, div, prelude::*, px, size,
 };
@@ -17,7 +18,11 @@ use gpui_component::{
     v_flex,
 };
 
-use crate::{document::Document, perf};
+use crate::{
+    claude::{self, Outcome},
+    document::Document,
+    perf,
+};
 
 actions!(aria, [New, Open, Save, SaveAs]);
 
@@ -74,6 +79,9 @@ struct Aria {
     asking: bool,
     started_ms: Option<u64>,
     memory_mb: Option<usize>,
+    /// The core in WSL, started when it is first needed.
+    core: Arc<Mutex<claude::Core>>,
+    testing_claude: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -148,6 +156,8 @@ impl Aria {
             asking: false,
             started_ms: None,
             memory_mb: None,
+            core: Arc::default(),
+            testing_claude: false,
             _subscriptions: subscriptions,
         };
         this.update_title(window);
@@ -337,6 +347,60 @@ impl Aria {
         }
     }
 
+    fn test_claude(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.testing_claude {
+            return;
+        }
+        self.testing_claude = true;
+        cx.notify();
+        let core = self.core.clone();
+        // This waits for WSL and Claude, so it must not run on the window's thread.
+        let outcome = cx.background_spawn(async move {
+            let mut core = core.lock().unwrap_or_else(|broken| broken.into_inner());
+            claude::test(&mut core)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let outcome = outcome.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.testing_claude = false;
+                cx.notify();
+                this.show_outcome(outcome, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn show_outcome(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<Self>) {
+        let (level, title, detail, fix) = match outcome {
+            Outcome::Works { reply, detail } => (
+                PromptLevel::Info,
+                format!("Claude replied: {reply}"),
+                detail,
+                None,
+            ),
+            Outcome::Failed { reason, fix } => (
+                PromptLevel::Warning,
+                "Claude isn't ready yet".to_string(),
+                match fix {
+                    Some(ref fix) => format!("{reason}\n\nIn Ubuntu, run:\n{fix}"),
+                    None => reason,
+                },
+                fix,
+            ),
+        };
+        let buttons: &[&str] = match fix {
+            Some(_) => &["Copy command", "Close"],
+            None => &["OK"],
+        };
+        let answer = window.prompt(level, &title, Some(&detail), buttons, cx);
+        cx.spawn(async move |_, cx| {
+            if let (Ok(0), Some(fix)) = (answer.await, fix) {
+                cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(fix.into())));
+            }
+        })
+        .detach();
+    }
+
     fn on_new(&mut self, _: &New, window: &mut Window, cx: &mut Context<Self>) {
         self.unless_unsaved(window, cx, |this, window, cx| {
             this.show(Document::default(), String::new(), window, cx);
@@ -446,6 +510,20 @@ impl Render for Aria {
                                         .tooltip("Save (Ctrl+S)")
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.on_save(&Save, window, cx)
+                                        })),
+                                )
+                                .child(
+                                    Button::new("claude")
+                                        .ghost()
+                                        .small()
+                                        .label(if self.testing_claude {
+                                            "Asking Claude\u{2026}"
+                                        } else {
+                                            "Test Claude"
+                                        })
+                                        .tooltip("Ask Claude for a two-word reply on your plan")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.test_claude(window, cx)
                                         })),
                                 ),
                         )

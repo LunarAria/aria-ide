@@ -1,0 +1,71 @@
+# Tests the core on Linux, then builds the window on Windows, tries it out and
+# keeps aria.exe.
+name: Build
+
+on:
+  push:
+    branches: [native-window]
+    paths: ["core/**", "window/**", "rust-toolchain.toml", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+# The packages' build code runs here, so this job gets no token worth stealing.
+permissions: {}
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Get the source
+        run: |
+          git clone --quiet https://github.com/${{ github.repository }} src
+          git -C src checkout --quiet ${{ github.sha }}
+      - name: Test the core
+        working-directory: src/core
+        run: cargo test --locked --offline
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: src/window
+    steps:
+      - name: Get the source
+        working-directory: .
+        run: |
+          git clone --quiet https://github.com/${{ github.repository }} src
+          git -C src checkout --quiet ${{ github.sha }}
+      - name: Build the core for Linux
+        working-directory: src/core
+        run: cargo build --release --locked --offline --target x86_64-unknown-linux-musl
+      - name: Download packages (checksums must match Cargo.lock)
+        run: cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Test
+        run: cargo test --release --locked --offline
+      - name: Build
+        run: cargo build --release --locked --offline
+      - name: Try the window
+        run: ./tests/smoke.ps1 -Exe target/release/aria.exe -Out ${{ github.workspace }}/out
+      - name: Set up WSL
+        run: |
+          $rootfs = "$env:RUNNER_TEMP/ubuntu.tar.gz"
+          curl.exe -fsSL -o $rootfs https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz
+          wsl.exe --import Ubuntu "$env:RUNNER_TEMP/wsl" $rootfs --version 1
+          wsl.exe --set-default Ubuntu
+          wsl.exe --exec /bin/uname -a
+        env:
+          WSL_UTF8: 1
+      - name: Try the Claude test
+        run: ./tests/claude.ps1 -Exe target/release/aria.exe -Out ${{ github.workspace }}/out
+        env:
+          WSL_UTF8: 1
+      - name: Gather the result
+        if: always()
+        run: Copy-Item target/release/aria.exe ${{ github.workspace }}/out
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: aria-windows
+          path: out

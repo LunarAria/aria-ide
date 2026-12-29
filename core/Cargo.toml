@@ -1,0 +1,17 @@
+[package]
+name = "aria-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Aria IDE's background service, and the link the window uses to reach it"
+
+# Only Rust's standard library. This part runs next to your projects and
+# sign-ins, so keep it that way unless a package passes the safety checks.
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"
+strip = true

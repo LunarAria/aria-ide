@@ -1,4 +1,4 @@
-bin/
+core/target/
 .env
 *.log
 window/target/

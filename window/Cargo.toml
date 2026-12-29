@@ -12,10 +12,12 @@ path = "src/main.rs"
 # Exact versions from the approved M1a package list. Do not raise these without
 # repeating the package safety checks.
 [target.'cfg(windows)'.dependencies]
+aria-core = { path = "../core" }
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui-component = "=1.0.0"
 gpui-kit-assets = "=1.0.0"
+serde_json = "=1.0.157"
 
 [profile.release]
 lto = "thin"

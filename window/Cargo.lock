@@ -226,13 +226,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "aria-core"
+version = "0.1.0"
+
+[[package]]
 name = "aria-window"
 version = "0.1.0"
 dependencies = [
+ "aria-core",
  "gpui",
  "gpui-component",
  "gpui-kit-assets",
  "gpui_platform",
+ "serde_json",
 ]
 
 [[package]]

@@ -2,6 +2,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod claude;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod document;
 #[cfg(windows)]
