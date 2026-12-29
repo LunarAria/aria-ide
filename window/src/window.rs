@@ -200,8 +200,11 @@ impl Aria {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let detail = format!("{}\n\n{error}", path.display());
-        let answer = window.prompt(PromptLevel::Critical, what, Some(&detail), &["OK"], cx);
+        self.alert(what, &format!("{}\n\n{error}", path.display()), window, cx);
+    }
+
+    fn alert(&mut self, what: &str, detail: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = window.prompt(PromptLevel::Critical, what, Some(detail), &["OK"], cx);
         cx.spawn(async move |_, _| {
             let _ = answer.await;
         })
@@ -296,10 +299,19 @@ impl Aria {
                     let choice = choice.await;
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.asking = false;
-                        if let Ok(Ok(Some(path))) = choice
-                            && this.write(&path, window, cx)
-                        {
-                            then(this, window, cx);
+                        match choice {
+                            Ok(Ok(Some(path))) => {
+                                if this.write(&path, window, cx) {
+                                    then(this, window, cx);
+                                }
+                            }
+                            Ok(Err(error)) => this.alert(
+                                "Could not show the file picker",
+                                &format!("{error:#}"),
+                                window,
+                                cx,
+                            ),
+                            _ => {}
                         }
                     });
                 })
@@ -344,10 +356,19 @@ impl Aria {
                 let choice = choice.await;
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.asking = false;
-                    if let Ok(Ok(Some(paths))) = choice
-                        && let Some(path) = paths.first()
-                    {
-                        this.load(path, window, cx);
+                    match choice {
+                        Ok(Ok(Some(paths))) => {
+                            if let Some(path) = paths.first() {
+                                this.load(path, window, cx);
+                            }
+                        }
+                        Ok(Err(error)) => this.alert(
+                            "Could not show the file picker",
+                            &format!("{error:#}"),
+                            window,
+                            cx,
+                        ),
+                        _ => {}
                     }
                 });
             })
@@ -400,27 +421,33 @@ impl Render for Aria {
             .child(
                 TitleBar::new().child(
                     h_flex()
-                        .gap_1()
                         .items_center()
                         .child(
-                            Button::new("open")
-                                .ghost()
-                                .small()
-                                .label("Open")
-                                .tooltip("Open a file (Ctrl+O)")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.on_open(&Open, window, cx)
-                                })),
-                        )
-                        .child(
-                            Button::new("save")
-                                .ghost()
-                                .small()
-                                .label("Save")
-                                .tooltip("Save (Ctrl+S)")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.on_save(&Save, window, cx)
-                                })),
+                            // Without `occlude`, Windows takes a press here as the
+                            // start of dragging the title bar and drops the click.
+                            h_flex()
+                                .occlude()
+                                .gap_1()
+                                .child(
+                                    Button::new("open")
+                                        .ghost()
+                                        .small()
+                                        .label("Open")
+                                        .tooltip("Open a file (Ctrl+O)")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.on_open(&Open, window, cx)
+                                        })),
+                                )
+                                .child(
+                                    Button::new("save")
+                                        .ghost()
+                                        .small()
+                                        .label("Save")
+                                        .tooltip("Save (Ctrl+S)")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.on_save(&Save, window, cx)
+                                        })),
+                                ),
                         )
                         .child(div().pl_3().text_sm().child(title)),
                 ),
@@ -443,7 +470,11 @@ impl Render for Aria {
                         cursor.line + 1,
                         cursor.character + 1
                     ))
-                    .right(format!("{lines} lines"))
+                    .right(if lines == 1 {
+                        "1 line".into()
+                    } else {
+                        format!("{lines} lines")
+                    })
                     .right(self.document.line_ending.label())
                     .when_some(self.started_ms, |bar, ms| {
                         bar.right(format!("Opened in {ms} ms"))

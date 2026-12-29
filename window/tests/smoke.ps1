@@ -90,7 +90,7 @@ $other = Join-Path $dir "other.txt"
 Click $p 36 13
 Shot "open-clicked"
 Check "clicking Open shows the file picker (front window: $(Front))" ((Front) -eq "Open")
-Keys $other
+Keys ($other -replace "~", "{~}")
 Keys "{ENTER}"
 Start-Sleep 2
 $p.Refresh()
@@ -110,7 +110,7 @@ Keys "^s"
 Start-Sleep 2
 Check "a new file asks for a name (front window: $(Front))" ((Front) -like "Save*")
 $new = Join-Path $dir "new.txt"
-Keys $new
+Keys ($new -replace "~", "{~}")
 Keys "{ENTER}"
 Start-Sleep 2
 Check "the new file is written" ((Test-Path $new) -and [IO.File]::ReadAllText($new) -eq "brand new")
